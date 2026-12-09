@@ -1,0 +1,95 @@
+x-node-app: &node-app
+  build: .
+  init: true
+
+x-database-environment: &database-environment
+  DATABASE_URL: ${MEDLIFY_DATABASE_URL:-postgresql://medlify:medlify_local@db:5432/medlify}
+
+services:
+  migrate:
+    <<: *node-app
+    command: ["npm", "run", "db:migrate", "-w", "@medlify/api"]
+    environment: *database-environment
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *node-app
+    command: ["npm", "run", "dev:api"]
+    environment:
+      <<: *database-environment
+      MEDLIFY_API_HOST: 0.0.0.0
+      MEDLIFY_PLATFORM_API_TOKEN: ${MEDLIFY_PLATFORM_API_TOKEN:-}
+    ports:
+      - "${MEDLIFY_BIND_HOST:-127.0.0.1}:8000:8000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/v1/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    <<: *node-app
+    command: ["npm", "run", "dev", "-w", "@medlify/web", "--", "--hostname", "0.0.0.0"]
+    environment:
+      MEDLIFY_API_URL: http://api:8000
+      MEDLIFY_PLATFORM_API_TOKEN: ${MEDLIFY_PLATFORM_API_TOKEN:-}
+      MEDLIFY_EMAIL_MODE: ${MEDLIFY_EMAIL_MODE:-console}
+      MEDLIFY_EMAIL_FROM: ${MEDLIFY_EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      STRIPE_BILLING_KEY: ${STRIPE_BILLING_KEY:-}
+      STRIPE_BILLING_WEBHOOK_SECRET: ${STRIPE_BILLING_WEBHOOK_SECRET:-}
+      STRIPE_APP_URL: ${STRIPE_APP_URL:-http://localhost:3000}
+      MEDLIFY_BILLING_STORE: /var/lib/medlify/billing.json
+      MEDLIFY_REGISTRATION_STORE: /var/lib/medlify/registrations.json
+      MEDLIFY_HOSPITAL_REGISTRY: /var/lib/medlify/hospitals.json
+      MEDLIFY_GEOCODER_URL: ${MEDLIFY_GEOCODER_URL:-}
+      MEDLIFY_HOSPITAL_DOMAINS: ${MEDLIFY_HOSPITAL_DOMAINS:-}
+    volumes:
+      - web_data:/var/lib/medlify
+      - ./apps/web/app:/app/apps/web/app:ro
+      - ./apps/web/components:/app/apps/web/components:ro
+      - ./apps/web/features:/app/apps/web/features:ro
+      - ./apps/web/lib:/app/apps/web/lib:ro
+      - ./packages/api-client:/app/packages/api-client:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  mobile:
+    <<: *node-app
+    command: ["npm", "run", "start", "-w", "@medlify/mobile", "--", "--host", "lan", "--port", "8081", "--go"]
+    environment:
+      REACT_NATIVE_PACKAGER_HOSTNAME: "${MEDLIFY_DEVICE_HOST:-127.0.0.1}"
+      EXPO_PUBLIC_MEDLIFY_API_URL: "http://${MEDLIFY_DEVICE_HOST:-127.0.0.1}:8000"
+    ports:
+      - "${MEDLIFY_BIND_HOST:-127.0.0.1}:8081:8081"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: medlify
+      POSTGRES_USER: medlify
+      POSTGRES_PASSWORD: medlify_local
+    ports:
+      - "127.0.0.1:${MEDLIFY_DB_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "medlify", "-d", "medlify"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  web_data:
+  postgres_data:

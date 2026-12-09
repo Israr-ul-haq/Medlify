@@ -1,0 +1,591 @@
+{
+  "info": {
+    "name": "Medlify Super Admin",
+    "description": "Use a local Medlify instance. Enter your Super Admin credentials in the local email and password collection variables. Send Authorization → Log In to save the access token for protected requests. Keep credentials and the token local to Postman.\n\nThe GET requests are read-only. Send writes individually against test data. Create Plan saves planId, and Create Hospital saves hospitalSlug for the detail and update requests.\n\nAfter login, follow Plans → Create Plan, then Hospitals → Create Hospital, Get Hospital, and Update Test Hospital to try the complete flow. Session Cleanup → Log Out revokes the current token and clears the local value.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "planId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "hospitalSlug",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Authorization",
+      "item": [
+        {
+          "name": "Log In",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.variables.get(\"email\");",
+                  "const password = pm.variables.get(\"password\");",
+                  "if (!email || !password) {",
+                  "  console.warn(\"Set your local email and password collection variables before logging in.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"accessToken\", \"\");",
+                  "pm.variables.set(\"loginBody\", JSON.stringify({ email, password }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"The API returns a Super Admin session\", () => {",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data.accessToken).to.be.a(\"string\").and.not.be.empty;",
+                  "  pm.expect(result.data.tokenType).to.eql(\"Bearer\");",
+                  "  pm.expect(result.data.expiresIn).to.eql(28800);",
+                  "  pm.expect(result.data.user.id).to.be.a(\"string\").and.not.be.empty;",
+                  "  pm.expect(result.data.user.email).to.be.a(\"string\").and.not.be.empty;",
+                  "  pm.expect(result.data.user.role).to.eql(\"Super Admin\");",
+                  "});",
+                  "if (pm.response.code === 200 && result.success && result.data?.tokenType === \"Bearer\" && typeof result.data.accessToken === \"string\" && result.data.accessToken) {",
+                  "  pm.collectionVariables.set(\"accessToken\", result.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/login",
+            "description": "Enter your email and password in local collection variables, then send this request. A successful login stores the bearer token for the rest of the collection.\n\nExample JSON payload: {\"email\":\"admin@example.com\",\"password\":\"example-password\"}",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"The session identifies a Super Admin\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data.id).to.be.a(\"string\").and.not.be.empty;",
+                  "  pm.expect(result.data.email).to.be.a(\"string\").and.not.be.empty;",
+                  "  pm.expect(result.data.role).to.eql(\"Super Admin\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/session",
+            "description": "Check that the inherited bearer token is active and see the authenticated user's identity."
+          }
+        },
+        {
+          "name": "Reject Missing Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(false);",
+                  "  pm.expect(result.data).to.eql(null);",
+                  "  pm.expect(result.error.code).to.eql(\"UNAUTHORIZED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/profile",
+            "description": "Calls the protected endpoint without the inherited bearer token and expects HTTP 401."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plans",
+      "item": [
+        {
+          "name": "List Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/plans",
+            "description": "List all subscription plans."
+          }
+        },
+        {
+          "name": "Create Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  if (result.success && result.data?.id) pm.collectionVariables.set(\"planId\", result.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/plans",
+            "description": "Creates a test plan and saves its ID to planId. Prices are integer minor units. USD 29900 is $299.00.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Clinic Plan\",\n  \"description\": \"Local test plan with fixed, unlimited, and paid-extra limits.\",\n  \"currency\": \"USD\",\n  \"interval\": \"month\",\n  \"baseAmount\": 29900,\n  \"limits\": {\n    \"doctors\": {\n      \"mode\": \"add-on\",\n      \"included\": 20,\n      \"extraAmount\": 500\n    },\n    \"pharmacy\": {\n      \"mode\": \"fixed\",\n      \"included\": 5,\n      \"extraAmount\": 0\n    },\n    \"coordinators\": {\n      \"mode\": \"unlimited\"\n    },\n    \"admins\": {\n      \"mode\": \"fixed\",\n      \"included\": 2,\n      \"extraAmount\": 0\n    },\n    \"patients\": {\n      \"mode\": \"unlimited\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hospitals",
+      "item": [
+        {
+          "name": "List Hospitals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/hospitals",
+            "description": "List hospital workspaces."
+          }
+        },
+        {
+          "name": "Create Hospital",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"planId\")) {",
+                  "  console.warn(\"Create a plan or copy an existing plan ID into planId first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.variables.set(\"newHospitalSlug\", \"postman-\" + pm.variables.replaceIn(\"{{$guid}}\").toLowerCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  const result = pm.response.json();",
+                  "  if (result.success && result.data?.id) pm.collectionVariables.set(\"hospitalSlug\", result.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/hospitals",
+            "description": "Creates a fictional hospital with a unique slug, assigns the selected plan, and saves the returned slug to hospitalSlug.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{newHospitalSlug}}\",\n  \"name\": \"Postman Test Hospital\",\n  \"legalName\": \"Postman Test Hospital Ltd\",\n  \"facility\": \"Hospital\",\n  \"address\": \"25 Example Street\",\n  \"city\": \"Dublin\",\n  \"postalCode\": \"\",\n  \"country\": \"Ireland\",\n  \"timezone\": \"Europe/Dublin\",\n  \"language\": \"English\",\n  \"phone\": \"\",\n  \"email\": \"contact@postman-hospital.example\",\n  \"website\": \"\",\n  \"hours\": \"\",\n  \"adminName\": \"Test Hospital Admin\",\n  \"adminEmail\": \"admin@postman-hospital.example\",\n  \"registration\": \"\",\n  \"additionalLocations\": \"\",\n  \"mode\": \"Standalone\",\n  \"status\": \"Onboarding\",\n  \"theme\": {\n    \"primary\": \"#125a52\",\n    \"surface\": \"#f7f8fa\",\n    \"sidebar\": \"#ffffff\",\n    \"layout\": \"sidebar\",\n    \"density\": \"comfortable\",\n    \"logo\": \"\",\n    \"loader\": \"skeleton\",\n    \"colorMode\": \"light\"\n  },\n  \"billingPlanIds\": [\n    \"{{planId}}\"\n  ],\n  \"portalSettings\": {\n    \"welcome\": \"Welcome to the test hospital.\",\n    \"supportEmail\": \"\",\n    \"showSupport\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Hospital",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"hospitalSlug\")) {",
+                  "  console.warn(\"Create a test hospital or set hospitalSlug to an existing workspace slug first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/hospitals/{{hospitalSlug}}",
+            "description": "Get hospital details, branding, portal settings, and plan assignments by slug."
+          }
+        },
+        {
+          "name": "Update Test Hospital",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"hospitalSlug\")) {",
+                  "  console.warn(\"Create a test hospital or set hospitalSlug to an existing workspace slug first.\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/hospitals/{{hospitalSlug}}",
+            "description": "Replaces the full hospital record. Use this sample with a Postman test hospital. To edit another hospital, copy the entire data object from Get Hospital and edit only the fields you intend to change. The URL slug and body id must match.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{hospitalSlug}}\",\n  \"name\": \"Postman Test Hospital\",\n  \"legalName\": \"Postman Test Hospital Ltd\",\n  \"facility\": \"Hospital\",\n  \"address\": \"25 Example Street\",\n  \"city\": \"Dublin\",\n  \"postalCode\": \"\",\n  \"country\": \"Ireland\",\n  \"timezone\": \"Europe/Dublin\",\n  \"language\": \"English\",\n  \"phone\": \"\",\n  \"email\": \"contact@postman-hospital.example\",\n  \"website\": \"\",\n  \"hours\": \"\",\n  \"adminName\": \"Test Hospital Admin\",\n  \"adminEmail\": \"admin@postman-hospital.example\",\n  \"registration\": \"\",\n  \"additionalLocations\": \"\",\n  \"mode\": \"Standalone\",\n  \"status\": \"Onboarding\",\n  \"theme\": {\n    \"primary\": \"#125a52\",\n    \"surface\": \"#f7f8fa\",\n    \"sidebar\": \"#ffffff\",\n    \"layout\": \"sidebar\",\n    \"density\": \"comfortable\",\n    \"logo\": \"\",\n    \"loader\": \"skeleton\",\n    \"colorMode\": \"light\"\n  },\n  \"billingPlanIds\": [\n    \"{{planId}}\"\n  ],\n  \"portalSettings\": {\n    \"welcome\": \"Updated from Postman.\",\n    \"supportEmail\": \"\",\n    \"showSupport\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "My Profile",
+      "item": [
+        {
+          "name": "Get Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/profile",
+            "description": "Load the Super Admin profile."
+          }
+        },
+        {
+          "name": "Update Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Response follows the Medlify API contract\", () => {",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "  pm.expect(result.data).to.be.an(\"object\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/profile",
+            "description": "Saves the Super Admin profile. For an existing profile, use the data from Get Profile and replace only the values you want to update.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Medlify Administrator\",\n  \"email\": \"admin@medlify.example\",\n  \"timezone\": \"Asia/Karachi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Session Cleanup",
+      "item": [
+        {
+          "name": "Log Out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"The API confirms session revocation\", () => {",
+                  "  pm.expect(result.success).to.eql(true);",
+                  "  pm.expect(result.data).to.eql(null);",
+                  "  pm.expect(result.error).to.eql(null);",
+                  "});",
+                  "if (pm.response.code === 200 && result.success) pm.collectionVariables.set(\"accessToken\", \"\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/super-admin/session",
+            "description": "Revoke the current session and clear the local bearer token. Run this after the other protected requests."
+          }
+        }
+      ]
+    }
+  ]
+}

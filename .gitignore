@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.expo/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+next-env.d.ts
+
+.medlify/
