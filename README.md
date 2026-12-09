@@ -138,6 +138,15 @@ unset medlify_admin_password
 
 Import [the Medlify Postman collection](docs/postman/medlify-super-admin.postman_collection.json). The default API URL is `http://localhost:8000`. Set the local `email` and `password` variables and send **Authorization → Log In**. The request saves `accessToken` for subsequent calls. **Session Cleanup → Log Out** revokes the token and clears it from the collection.
 
+**Authorization → Log In** sends `POST /api/v1/super-admin/login`. In **Body → raw → JSON**, use the local variables or replace the placeholders with your credentials for a one-off test.
+
+```json
+{
+  "email": "admin@example.com",
+  "password": "your-password"
+}
+```
+
 Start with **Plans → List Plans**. To test writes against local test data, send **Create Plan** and then **Hospitals → Create Hospital**. These requests save `planId` and `hospitalSlug` for the subsequent hospital requests. The update examples replace the saved record, so check the request body before sending them. Update this same file when adding or changing APIs.
 
 ### Hospital address lookup

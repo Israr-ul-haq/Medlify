@@ -58,14 +58,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const email = pm.variables.get(\"email\");",
-                  "const password = pm.variables.get(\"password\");",
-                  "if (!email || !password) {",
-                  "  console.warn(\"Set your local email and password collection variables before logging in.\");",
-                  "  pm.execution.skipRequest();",
-                  "}",
                   "pm.collectionVariables.set(\"accessToken\", \"\");",
-                  "pm.variables.set(\"loginBody\", JSON.stringify({ email, password }));"
+                  "const body = JSON.parse(pm.request.body.raw);",
+                  "for (const key of [\"email\", \"password\"]) {",
+                  "  if (body[key] !== \"{{\" + key + \"}}\") continue;",
+                  "  const value = pm.variables.get(key);",
+                  "  if (!value) {",
+                  "    console.warn(\"Set the local \" + key + \" variable or fill it in under Body.\");",
+                  "    pm.execution.skipRequest();",
+                  "  }",
+                  "  pm.variables.set(key, JSON.stringify(String(value)).slice(1, -1));",
+                  "}"
                 ]
               }
             },
@@ -109,10 +112,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/super-admin/login",
-            "description": "Enter your email and password in local collection variables, then send this request. A successful login stores the bearer token for the rest of the collection.\n\nExample JSON payload: {\"email\":\"admin@example.com\",\"password\":\"example-password\"}",
+            "description": "Open Body → raw → JSON. Use the local email and password variables, or replace both placeholders directly in the body without sharing the edited request. A successful login stores the bearer token for the rest of the collection.\n\nExample JSON payload: {\"email\":\"admin@example.com\",\"password\":\"your-password\"}",
             "body": {
               "mode": "raw",
-              "raw": "{{loginBody}}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
