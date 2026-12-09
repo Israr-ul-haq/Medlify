@@ -319,10 +319,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (!pm.variables.get(\"planId\")) {",
-                  "  console.warn(\"Create a plan or copy an existing plan ID into planId first.\");",
-                  "  pm.execution.skipRequest();",
-                  "}",
+                  "const planId = (pm.variables.get(\"planId\") || \"\").trim() || (pm.collectionVariables.get(\"planId\") || \"\").trim();",
+                  "pm.variables.set(\"hospitalBillingPlanIds\", JSON.stringify(planId ? [planId] : []));",
                   "pm.variables.set(\"newHospitalSlug\", \"postman-\" + pm.variables.replaceIn(\"{{$guid}}\").toLowerCase());"
                 ]
               }
@@ -332,16 +330,20 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Hospital created (HTTP 201)\", () => {",
+                  "  const message = result.error?.code === \"BILLING_PLAN_REQUIRED\"",
+                  "    ? \"Create a plan first or set planId to an existing plan ID, then resend Create Hospital.\"",
+                  "    : result.error?.message;",
+                  "  pm.expect(pm.response.code, message).to.eql(201);",
+                  "});",
                   "pm.test(\"Response follows the Medlify API contract\", () => {",
-                  "  const result = pm.response.json();",
                   "  pm.expect(result.success).to.eql(true);",
                   "  pm.expect(result.error).to.eql(null);",
                   "  pm.expect(result.data).to.be.an(\"object\");",
                   "});",
-                  "if (pm.response.code === 201) {",
-                  "  const result = pm.response.json();",
-                  "  if (result.success && result.data?.id) pm.collectionVariables.set(\"hospitalSlug\", result.data.id);",
+                  "if (pm.response.code === 201 && result.success && result.data?.id) {",
+                  "  pm.collectionVariables.set(\"hospitalSlug\", result.data.id);",
                   "}"
                 ]
               }
@@ -360,10 +362,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/super-admin/hospitals",
-            "description": "Creates a fictional hospital with a unique slug, assigns the selected plan, and saves the returned slug to hospitalSlug.",
+            "description": "Creates a test hospital with a unique slug and saves the returned hospitalSlug. Send Authorization → Log In, then Plans → Create Plan to save planId. For an existing plan, send Plans → List Plans and enter the plan's id as the local planId. You can also replace {{hospitalBillingPlanIds}} in the body with a JSON array of valid plan IDs. If no plan is selected, the API returns HTTP 400 BILLING_PLAN_REQUIRED.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": \"{{newHospitalSlug}}\",\n  \"name\": \"Postman Test Hospital\",\n  \"legalName\": \"Postman Test Hospital Ltd\",\n  \"facility\": \"Hospital\",\n  \"address\": \"25 Example Street\",\n  \"city\": \"Dublin\",\n  \"postalCode\": \"\",\n  \"country\": \"Ireland\",\n  \"timezone\": \"Europe/Dublin\",\n  \"language\": \"English\",\n  \"phone\": \"\",\n  \"email\": \"contact@postman-hospital.example\",\n  \"website\": \"\",\n  \"hours\": \"\",\n  \"adminName\": \"Test Hospital Admin\",\n  \"adminEmail\": \"admin@postman-hospital.example\",\n  \"registration\": \"\",\n  \"additionalLocations\": \"\",\n  \"mode\": \"Standalone\",\n  \"status\": \"Onboarding\",\n  \"theme\": {\n    \"primary\": \"#125a52\",\n    \"surface\": \"#f7f8fa\",\n    \"sidebar\": \"#ffffff\",\n    \"layout\": \"sidebar\",\n    \"density\": \"comfortable\",\n    \"logo\": \"\",\n    \"loader\": \"skeleton\",\n    \"colorMode\": \"light\"\n  },\n  \"billingPlanIds\": [\n    \"{{planId}}\"\n  ],\n  \"portalSettings\": {\n    \"welcome\": \"Welcome to the test hospital.\",\n    \"supportEmail\": \"\",\n    \"showSupport\": true\n  }\n}",
+              "raw": "{\n  \"id\": \"{{newHospitalSlug}}\",\n  \"name\": \"Postman Test Hospital\",\n  \"legalName\": \"Postman Test Hospital Ltd\",\n  \"facility\": \"Hospital\",\n  \"address\": \"25 Example Street\",\n  \"city\": \"Dublin\",\n  \"postalCode\": \"\",\n  \"country\": \"Ireland\",\n  \"timezone\": \"Europe/Dublin\",\n  \"language\": \"English\",\n  \"phone\": \"\",\n  \"email\": \"contact@postman-hospital.example\",\n  \"website\": \"\",\n  \"hours\": \"\",\n  \"adminName\": \"Test Hospital Admin\",\n  \"adminEmail\": \"admin@postman-hospital.example\",\n  \"registration\": \"\",\n  \"additionalLocations\": \"\",\n  \"mode\": \"Standalone\",\n  \"status\": \"Onboarding\",\n  \"theme\": {\n    \"primary\": \"#125a52\",\n    \"surface\": \"#f7f8fa\",\n    \"sidebar\": \"#ffffff\",\n    \"layout\": \"sidebar\",\n    \"density\": \"comfortable\",\n    \"logo\": \"\",\n    \"loader\": \"skeleton\",\n    \"colorMode\": \"light\"\n  },\n  \"billingPlanIds\": {{hospitalBillingPlanIds}},\n  \"portalSettings\": {\n    \"welcome\": \"Welcome to the test hospital.\",\n    \"supportEmail\": \"\",\n    \"showSupport\": true\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
